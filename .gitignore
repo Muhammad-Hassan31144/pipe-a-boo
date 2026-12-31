@@ -1,0 +1,28 @@
+# Local planning, AI handoff notes and examples. Never stage these with -f.
+/docs/
+
+# Local recordings and private exports
+/captures/
+MAR*.tmp
+*.dmp
+*.etl
+
+# New .NET build and test output. Already tracked upstream files stay tracked.
+[Bb]in/
+[Oo]bj/
+TestResults/
+artifacts/
+*.binlog
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.pubxml.user
+.vs/
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+.env
+.env.*

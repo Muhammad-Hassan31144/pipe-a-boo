@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title"><title id="title">pipe-a-boo ghost peeking out of a pipe</title>
+<rect width="256" height="256" rx="54" fill="#090f29"/>
+<g id="peek">
+  <path fill="#2fe4c0" d="M51 169q65 10 154 0v40q0 21-32 24H83q-32-3-32-24z"/>
+  <path fill="#14bfa8" d="M51 169q65 10 154 0v40q0 21-32 24h-7q19-6 19-24v-23q-72 5-134-4z"/>
+  <path fill="#a5ffde" d="M66 188h8v24h-8z"/>
+  <path fill="#2fe4c0" fill-rule="evenodd" d="M32 125q0-22 96-22t96 22v21q0 25-96 25t-96-25zM45 124q0 9 83 9t83-9q0-12-83-12t-83 12"/>
+  <g fill="#090f29">
+    <circle cx="62" cy="148" r="8"/><circle cx="128" cy="152" r="8"/><circle cx="194" cy="148" r="8"/>
+  </g>
+  <g fill="#95ffe1">
+    <circle cx="62" cy="148" r="4"/><circle cx="128" cy="152" r="4"/><circle cx="194" cy="148" r="4"/>
+  </g>
+  <path fill="#fff9e9" stroke="#090f29" stroke-width="5" stroke-linejoin="round" d="M61 128q1-11 5-22C46 103 51 89 37 92q-5-1-2-9c5-14 19-12 26-13 17-3 19-23 38-36 26-18 64-17 83 12q17 26 7 82z"/>
+  <g fill="#090f29" transform="rotate(-5 140 80)">
+    <ellipse cx="120" cy="79" rx="15" ry="18"/><ellipse cx="161" cy="79" rx="13" ry="17"/>
+    <g fill="white"><ellipse cx="126" cy="73" rx="4.5" ry="6"/><ellipse cx="166" cy="73" rx="4" ry="5.5"/></g>
+    <path d="M133 100q7 10 16 0" fill="none" stroke="#090f29" stroke-linecap="round" stroke-width="4.5"/>
+    <g fill="#ff786f"><ellipse cx="99" cy="96" rx="8" ry="5"/><ellipse cx="177" cy="96" rx="7" ry="5"/></g>
+  </g>
+  <g fill="#fff9e9" stroke="#090f29" stroke-width="4.5" stroke-linejoin="round">
+    <path d="M73 126a18 16 0 0 1 36 0q0 11-11 7-7 7-14 0-11 4-11-7z"/>
+    <path d="M147 126a18 16 0 0 1 36 0q0 11-11 7-7 7-14 0-11 4-11-7z"/>
+  </g>
+  <g fill="#ffda58"><path d="M57 17q2 13 15 16-13 2-15 16-2-14-15-16 13-3 15-16z"/><path d="M213 57q2 11 13 13-11 2-13 14-2-12-13-14 11-2 13-13z"/></g>
+</g>
+
+</svg>
