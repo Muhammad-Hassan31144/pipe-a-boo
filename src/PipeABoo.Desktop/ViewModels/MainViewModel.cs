@@ -10,7 +10,7 @@ public enum FilterAction { IncludePid, ExcludePid, IncludePipe, ExcludePipe }
 public sealed class MainViewModel : INotifyPropertyChanged
 {
     private FolderLoad load = new("", [], []);
-    private LoadedRecord? selected;
+    private readonly HashSet<LoadedRecord> visible = new(ReferenceEqualityComparer.Instance);
 
     private readonly Func<string, CancellationToken, Task<FolderLoad>> loadAsync;
     private CancellationTokenSource? active;
@@ -51,20 +51,55 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanFilter => Selected is not null;
     public IReadOnlyList<HexRow> Bytes { get; private set; } = [];
 
+    public IReadOnlyList<LoadedRecord> Selection { get; private set; } = [];
+    public bool CanCompare => Selection.Count == 2;
+    public ComparisonViewModel? Comparison { get; private set; }
+    public bool IsComparing => Comparison is not null;
+    public string SelectionHint => Selection.Count switch
+    {
+        0 => Rows.Count >= 2 ? "Ctrl+click two records to compare" : "",
+        1 => Rows.Count >= 2 ? "Ctrl+click a second record to compare" : "",
+        2 => "2 selected",
+        int count => $"{count} selected · Select exactly 2 to compare"
+    };
+
     public LoadedRecord? Selected
     {
-        get => selected;
-        set
-        {
-            if (ReferenceEquals(value, selected)) return;
-            selected = value;
-            Bytes = value is null ? [] : HexRow.Format(value.Record.Payload);
-            Changed(nameof(Selected));
-            Changed(nameof(CanFilter));
-            Changed(nameof(Bytes));
-            Changed(nameof(PayloadHint));
-            Changed(nameof(PayloadSizeText));
-        }
+        get => Selection.FirstOrDefault();
+        set => SetSelection(value is null ? [] : [value]);
+    }
+
+    public void SetSelection(IEnumerable<LoadedRecord> items)
+    {
+        var previous = Selected;
+        // A reload can produce equal-looking rows. Accept only objects from this visible set.
+        Selection = items.Where(visible.Contains).DistinctBy(row => row.SourceFile).ToArray();
+        Changed(nameof(Selection));
+        Changed(nameof(CanCompare));
+        Changed(nameof(SelectionHint));
+        if (ReferenceEquals(previous, Selected)) return;
+        Bytes = Selected is { } row ? HexRow.Format(row.Record.Payload) : [];
+        Changed(nameof(Selected));
+        Changed(nameof(CanFilter));
+        Changed(nameof(Bytes));
+        Changed(nameof(PayloadHint));
+        Changed(nameof(PayloadSizeText));
+    }
+
+    public void Compare()
+    {
+        if (!CanCompare || IsComparing) return;
+        Comparison = new ComparisonViewModel(Selection[0], Selection[1]);
+        Changed(nameof(Comparison));
+        Changed(nameof(IsComparing));
+    }
+
+    public void Back()
+    {
+        if (!IsComparing) return;
+        Comparison = null;
+        Changed(nameof(Comparison));
+        Changed(nameof(IsComparing));
     }
 
     // Called on the UI thread. Only the folder read runs on a worker.
@@ -115,6 +150,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void Replace(FolderLoad result)
     {
+        Back();
         Selected = null;
         load = result;
         Changed(nameof(DirectoryPath));
@@ -145,15 +181,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void SetRows(IReadOnlyList<LoadedRecord> rows, bool filtered)
     {
-        var previous = Selected;
+        var previous = Selection;
         Rows = rows;
+        visible.Clear();
+        visible.UnionWith(rows);
         CanClear = filtered;
         Changed(nameof(Rows));
         Changed(nameof(RecordsHint));
         Changed(nameof(RowSummary));
         Changed(nameof(CanClear));
-        // WPF may reset selection as ItemsSource changes. Restore only a visible row.
-        Selected = previous is not null && rows.Contains(previous) ? previous : null;
+        // WPF may clear SelectedItems when its ItemsSource changes.
+        SetSelection(previous);
     }
 
     private void Changed(string name) =>

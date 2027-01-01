@@ -1,6 +1,8 @@
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using PipeABoo.Desktop.ViewModels;
 using PipeABoo.Desktop.Views;
@@ -19,7 +21,7 @@ internal static class Program
             File.WriteAllBytes(Path.Combine(folder.FullName, "MAR1.tmp"),
                 [42, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x41, 0, 0, 0, 0x48, 0, 0x69, 0]);
             File.WriteAllBytes(Path.Combine(folder.FullName, "MAR2.tmp"),
-                [43, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0x42, 0, 0, 0, 0x44]);
+                [43, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0x42, 0, 0, 0, 0x48, 0, 0x6F, 0, 0x21, 0]);
             File.WriteAllBytes(Path.Combine(folder.FullName, "MAR3.tmp"), [1, 2, 3]);
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -29,7 +31,7 @@ internal static class Program
                 try
                 {
                     await Exercise(window, folder.FullName);
-                    Console.WriteLine("PASS: WPF window, async import, counts, hex, ASCII, filters and reload.");
+                    Console.WriteLine("PASS: WPF window, async import, counts, hex, ASCII, filters, comparison, Back and reload.");
                     app.Shutdown(0);
                 }
                 catch (Exception error)
@@ -70,9 +72,9 @@ internal static class Program
             Refresh();
         }
 
-        void Click(string name)
+        void Click(string name, FrameworkElement? scope = null)
         {
-            var button = (Button)window.FindName(name);
+            var button = (Button)(scope ?? window).FindName(name);
             Check(button.IsEnabled, name + " must be enabled");
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Refresh();
@@ -92,6 +94,33 @@ internal static class Program
         Check(Cell(bytes, 0) == "00000000" && Cell(bytes, 1) == "48 00 69 00"
               && Cell(bytes, 2) == "H.i.", "hex and ASCII cells");
 
+        var compare = (Button)window.FindName("Compare");
+        var pair = (ComparisonView)window.FindName("PairView");
+        Check(!compare.IsEnabled && !pair.IsVisible, "single selection");
+        grid.SelectedItems.Add(grid.Items[1]);
+        Refresh();
+        Click("Compare");
+        Check(pair.IsVisible && !grid.IsVisible, "comparison opens");
+        Check(((TextBlock)pair.FindName("Summary")).Text == "3 differences", "comparison summary");
+        var list = (ListBox)pair.FindName("PairRows");
+        Check(list.Items.Count == 1, "one aligned row");
+        var labels = Descendants<TextBlock>(pair).Select(block => block.Text).ToList();
+        foreach (string label in new[] { "MAR1.tmp", "MAR2.tmp", "00000000", "H.i.––", "H.o.!.",
+                     "■  3 equal", "■  1 changed", "■  0 only in A", "■  2 only in B" })
+            Check(labels.Contains(label), "rendered " + label);
+        var cells = Descendants<TextBlock>(list).Where(block => block.DataContext is ComparisonCell).ToArray();
+        Check(cells.Select(cell => cell.Text).SequenceEqual(new[]
+            { "48", "00", "69", "00", "–", "–", "48", "00", "6F", "00", "21", "00" }), "actual byte cells");
+        Check(cells[2].TextDecorations.Count > 0 && cells[8].TextDecorations.Count > 0, "both changes underlined");
+        Check(!Equals(cells[11].Foreground, cells[5].Foreground), "trailing zero and missing byte have distinct styles");
+        Click("BackButton", pair);
+        Check(grid.IsVisible && !pair.IsVisible && grid.SelectedItems.Count == 2 && compare.IsEnabled,
+            "Back retains both selections");
+        Click("OnlyPid");
+        Check(!compare.IsEnabled && grid.SelectedItems.Count == 1, "hidden row loses eligibility");
+        Click("Clear");
+        Check(!compare.IsEnabled && grid.SelectedItems.Count == 1, "clearing filters keeps only surviving selection");
+
         foreach (string action in new[] { "OnlyPid", "ExcludePid", "OnlyPipe", "ExcludePipe" })
         {
             SelectFirst();
@@ -107,12 +136,53 @@ internal static class Program
         ((TabControl)window.FindName("Details")).SelectedIndex = 1;
         Refresh();
         Check(issues.Items.Count == 1 && Cell(issues, 0) == "MAR3.tmp", "skipped file");
+        // Exercise Back with a non-zero scroll position, a filter and a user-defined sort.
+        string many = Directory.CreateDirectory(Path.Combine(folder, "many")).FullName;
+        for (int i = 0; i < 48; i++)
+            File.Copy(Path.Combine(folder, "MAR1.tmp"), Path.Combine(many, $"MAR{i:D2}.tmp"));
+        File.Copy(Path.Combine(folder, "MAR2.tmp"), Path.Combine(many, "MAR99.tmp"));
+        Check(await model.OpenFolderAsync(many), "load scroll example");
+        Refresh();
+        SelectFirst();
+        Click("OnlyPid");
+        grid.UnselectAll();
+        grid.Items.SortDescriptions.Add(new SortDescription("SourceFile", ListSortDirection.Descending));
+        Refresh();
+        var scroll = Descendants<ScrollViewer>(grid).First();
+        scroll.ScrollToVerticalOffset(10);
+        Refresh();
+        grid.SelectedItems.Add(grid.Items[11]);
+        grid.SelectedItems.Add(grid.Items[12]);
+        grid.SelectedItems.Add(grid.Items[13]);
+        Refresh();
+        Check(!compare.IsEnabled, "third selection disables Compare");
+        grid.SelectedItems.Remove(grid.Items[13]);
+        Refresh();
+        var before = scroll.VerticalOffset;
+        Check(before > 0, "scroll position before comparison");
+        Click("Compare");
+        Check(((TextBlock)pair.FindName("Summary")).Text == "Identical payloads", "identical example");
+        Click("BackButton", pair);
+        Check(scroll.VerticalOffset == before && grid.Items.SortDescriptions.Count == 1 &&
+            grid.SelectedItems.Count == 2 && grid.Items.Count == 48 && model.CanClear, "inspector state after Back");
+        Click("Compare");
         string empty = Directory.CreateDirectory(Path.Combine(folder, "empty")).FullName;
         Check(await model.OpenFolderAsync(empty).WaitAsync(TimeSpan.FromSeconds(15)), "empty folder");
         Refresh();
+        Check(!pair.IsVisible && !compare.IsEnabled && model.Comparison is null, "reload dismisses old comparison");
         Check(grid.Items.Count == 0 && issues.Items.Count == 0 && bytes.Items.Count == 0, "no stale rows");
         Check(Text("SkippedBadge") == "0" && Text("SelectedSize") == "", "no stale metadata");
         Check(Text("FolderPath") == empty, "new active folder");
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T item) yield return item;
+            foreach (var nested in Descendants<T>(child)) yield return nested;
+        }
     }
 
     private static string? Cell(DataGrid grid, int column) =>

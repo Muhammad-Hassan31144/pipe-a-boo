@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
+using PipeABoo.Core.Models;
 using PipeABoo.Desktop.ViewModels;
 
 namespace PipeABoo.Desktop.Views;
@@ -10,6 +11,7 @@ namespace PipeABoo.Desktop.Views;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel model = new();
+    private bool restoringSelection;
 
     public MainWindow()
     {
@@ -41,13 +43,48 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 
-    private void SelectForMenu(object sender, MouseButtonEventArgs e) =>
-        RecordGrid.SetCurrentValue(DataGrid.SelectedItemProperty, ((DataGridRow)sender).Item);
+    private void RecordsSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (!restoringSelection)
+            model.SetSelection(RecordGrid.SelectedItems.Cast<LoadedRecord>());
+    }
+
+    private void CompareClick(object sender, RoutedEventArgs e)
+    {
+        model.Compare();
+        if (model.IsComparing) PairView.BackButton.Focus();
+    }
+
+    private void BackClick(object sender, RoutedEventArgs e)
+    {
+        model.Back();
+        Compare.Focus();
+    }
+
+    private void SelectForMenu(object sender, MouseButtonEventArgs e)
+    {
+        // A context action operates on the clicked row, even within a multi-selection.
+        RecordGrid.UnselectAll();
+        RecordGrid.SelectedItem = ((DataGridRow)sender).Item;
+    }
 
     private void FilterClick(object sender, RoutedEventArgs e) =>
-        model.Filter((FilterAction)((FrameworkElement)sender).Tag);
+        UpdateRows(() => model.Filter((FilterAction)((FrameworkElement)sender).Tag));
 
-    private void ClearClick(object sender, RoutedEventArgs e) => model.ClearFilters();
+    private void ClearClick(object sender, RoutedEventArgs e) => UpdateRows(model.ClearFilters);
+
+    private void UpdateRows(Action change)
+    {
+        // SelectedItems has no two-way binding. Reapply only rows retained by the filter.
+        restoringSelection = true;
+        try
+        {
+            change();
+            RecordGrid.UnselectAll();
+            foreach (var row in model.Selection) RecordGrid.SelectedItems.Add(row);
+        }
+        finally { restoringSelection = false; }
+    }
 
     private void AboutClick(object sender, RoutedEventArgs e) =>
         MessageBox.Show(this,
