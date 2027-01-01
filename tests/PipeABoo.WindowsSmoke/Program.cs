@@ -31,7 +31,7 @@ internal static class Program
                 try
                 {
                     await Exercise(window, folder.FullName);
-                    Console.WriteLine("PASS: WPF window, async import, counts, hex, ASCII, filters, search, comparison, Back and reload.");
+                    Console.WriteLine("PASS: WPF window, async import, counts, hex, text views, decoding warnings, filters, search, comparison, Back and reload.");
                     app.Shutdown(0);
                 }
                 catch (Exception error)
@@ -60,6 +60,7 @@ internal static class Program
         var bytes = (DataGrid)window.FindName("ByteGrid");
         var issues = (DataGrid)window.FindName("IssueGrid");
         var search = (TextBox)window.FindName("SearchBox");
+        var details = (TabControl)window.FindName("Details");
 
         void Refresh()
         {
@@ -74,6 +75,22 @@ internal static class Program
             search.SelectedText = query;
             Refresh();
             Check(search.Text == query && model.SearchText == query, "live search binding");
+        }
+
+        void SelectTab(string name)
+        {
+            details.SelectedItem = window.FindName(name);
+            Refresh();
+        }
+
+        void CheckText(string tab, string expected, string? warning = null)
+        {
+            SelectTab(tab);
+            var box = Descendants<TextBox>(details).Single(t => t.Name == "DecodedPayload");
+            var message = Descendants<TextBlock>(details).Single(t => t.Name == "DecodeWarning");
+            Check(box.IsVisible && box.IsReadOnly && box.Text == expected, tab + " displayed text");
+            Check(warning is null ? !message.IsVisible && message.Text == ""
+                : message.IsVisible && message.Text.Contains(warning), tab + " warning");
         }
 
         void SelectFirst()
@@ -104,6 +121,12 @@ internal static class Program
         Check(Cell(grid, 1) == "42" && Cell(grid, 4) == "4", "PID and payload length");
         Check(Cell(bytes, 0) == "00000000" && Cell(bytes, 1) == "48 00 69 00"
               && Cell(bytes, 2) == "H.i.", "hex and ASCII cells");
+
+        CheckText("AsciiTab", "H␀i␀");
+        CheckText("Utf8Tab", "H␀i␀");
+        CheckText("Utf16Tab", "Hi");
+        SelectTab("PayloadTab");
+        Check(Cell(bytes, 1) == "48 00 69 00" && Text("SelectedSize") == "4 bytes", "raw data after switching");
 
         var compare = (Button)window.FindName("Compare");
         var pair = (ComparisonView)window.FindName("PairView");
@@ -171,8 +194,7 @@ internal static class Program
             Check(grid.Items.Count == 2, "clear filters");
         }
 
-        ((TabControl)window.FindName("Details")).SelectedIndex = 1;
-        Refresh();
+        SelectTab("SkippedTab");
         Check(issues.Items.Count == 1 && Cell(issues, 0) == "MAR3.tmp", "skipped file");
         // Exercise Back with a non-zero scroll position, a filter and a user-defined sort.
         string many = Directory.CreateDirectory(Path.Combine(folder, "many")).FullName;
@@ -215,6 +237,23 @@ internal static class Program
         Check(grid.Items.Count == 0 && issues.Items.Count == 0 && bytes.Items.Count == 0, "no stale rows");
         Check(Text("SkippedBadge") == "0" && Text("SelectedSize") == "", "no stale metadata");
         Check(Text("FolderPath") == empty, "new active folder");
+
+        // Malformed payload bytes are display warnings, not bad recording headers.
+        string textFolder = Directory.CreateDirectory(Path.Combine(folder, "text")).FullName;
+        byte[] header = [42, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x58, 0, 0, 0];
+        File.WriteAllBytes(Path.Combine(textFolder, "MAR1.tmp"), [.. header, 0xC3, 0xA9]);
+        File.WriteAllBytes(Path.Combine(textFolder, "MAR2.tmp"), [.. header, 0x41, 0xFF, 0x42]);
+        Check(await model.OpenFolderAsync(textFolder), "load text examples");
+        Refresh();
+        SelectFirst();
+        CheckText("AsciiTab", "��", "Invalid ASCII at byte 0x00000000");
+        CheckText("Utf8Tab", "é");
+        grid.SelectedItem = grid.Items[1];
+        Refresh();
+        CheckText("Utf8Tab", "A�B", "Invalid UTF-8 at byte 0x00000001");
+        CheckText("Utf16Tab", "\uFF41�", "Invalid UTF-16LE at byte 0x00000002");
+        SelectTab("PayloadTab");
+        Check(Cell(bytes, 1) == "41 FF 42" && Text("SkippedBadge") == "0", "malformed text retains raw bytes");
     }
 
     private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject

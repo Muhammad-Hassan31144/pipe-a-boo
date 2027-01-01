@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
+using PipeABoo.Core.Analysis;
 using PipeABoo.Core.Models;
 using PipeABoo.Desktop.ViewModels;
 
@@ -27,7 +28,7 @@ public partial class MainWindow : Window
         try
         {
             if (await model.OpenFolderAsync(dialog.FolderName))
-                Details.SelectedIndex = model.Rows.Count == 0 && model.SkippedCount > 0 ? 1 : 0;
+                Details.SelectedItem = model.Rows.Count == 0 && model.SkippedCount > 0 ? SkippedTab : PayloadTab;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -47,6 +48,14 @@ public partial class MainWindow : Window
     {
         if (!restoringSelection)
             model.SetSelection(RecordGrid.SelectedItems.Cast<LoadedRecord>());
+    }
+
+    private void DetailsChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // The nested data grids also raise SelectionChanged.
+        if (e.OriginalSource != sender) return;
+        var tab = ((TabControl)sender).SelectedItem as TabItem;
+        model.TextMode = tab?.Tag as PayloadEncoding?;
     }
 
     private void CompareClick(object sender, RoutedEventArgs e)

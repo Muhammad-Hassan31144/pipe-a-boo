@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using PipeABoo.Core.Analysis;
 using PipeABoo.Core.Loading;
 using PipeABoo.Core.Models;
 
@@ -70,6 +71,47 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanFilter => Selected is not null;
     public IReadOnlyList<HexRow> Bytes { get; private set; } = [];
 
+    // Null selects the original byte grid or the skipped-files tab.
+    public PayloadEncoding? TextMode
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Changed(nameof(TextMode));
+            RefreshText();
+        }
+    }
+
+    public string DisplayText { get; private set; } = "";
+    public string TextWarning { get; private set; } = "";
+
+    private void RefreshText()
+    {
+        DisplayText = "";
+        TextWarning = "";
+        if (TextMode is { } mode && Selected is { } row)
+        {
+            var decoded = TextDecoder.Decode(row.Record.Payload, mode);
+            // The visible NUL symbol is for the inspector only. Preserve the original string in Core.
+            DisplayText = decoded.Text.Replace('\0', '␀');
+            if (decoded.FirstInvalidByte is int offset)
+            {
+                string label = mode switch
+                {
+                    PayloadEncoding.Ascii => "ASCII",
+                    PayloadEncoding.Utf8 => "UTF-8",
+                    PayloadEncoding.Utf16Le => "UTF-16LE",
+                    _ => throw new ArgumentOutOfRangeException(nameof(mode))
+                };
+                TextWarning = $"Invalid {label} at byte 0x{offset:X8}. Invalid sequences appear as �.";
+            }
+        }
+        Changed(nameof(DisplayText));
+        Changed(nameof(TextWarning));
+    }
+
     public IReadOnlyList<LoadedRecord> Selection { get; private set; } = [];
     public bool CanCompare => Selection.Count == 2;
     public ComparisonViewModel? Comparison { get; private set; }
@@ -98,6 +140,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Changed(nameof(SelectionHint));
         if (ReferenceEquals(previous, Selected)) return;
         Bytes = Selected is { } row ? HexRow.Format(row.Record.Payload) : [];
+        RefreshText();
         Changed(nameof(Selected));
         Changed(nameof(CanFilter));
         Changed(nameof(Bytes));

@@ -1,6 +1,7 @@
 <Window x:Class="PipeABoo.Desktop.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="clr-namespace:PipeABoo.Core.Analysis;assembly=PipeABoo.Core"
         xmlns:views="clr-namespace:PipeABoo.Desktop.Views"
         xmlns:vm="clr-namespace:PipeABoo.Desktop.ViewModels"
         PreviewKeyDown="WindowKeyDown"
@@ -177,7 +178,37 @@
 
             <Border Grid.Row="2" Style="{StaticResource PanelFrame}" Padding="0,0,0,4">
                 <Grid>
-                    <TabControl x:Name="Details" Background="Transparent" BorderThickness="0">
+                    <TabControl x:Name="Details" Background="Transparent" BorderThickness="0"
+                                SelectionChanged="DetailsChanged">
+                        <TabControl.Resources>
+                            <DataTemplate x:Key="TextView">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Top" Background="#41332B" Padding="16,6">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding TextWarning}" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock x:Name="DecodeWarning" Text="{Binding TextWarning}" TextWrapping="Wrap"
+                                                   AutomationProperties.LiveSetting="Polite" Foreground="#FFCF91"/>
+                                    </Border>
+                                    <Grid>
+                                        <TextBox x:Name="DecodedPayload" Text="{Binding DisplayText, Mode=OneWay}"
+                                                 AutomationProperties.Name="Decoded payload" IsReadOnly="True"
+                                                 IsUndoEnabled="False" AcceptsReturn="True" TextWrapping="Wrap"
+                                                 VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="16"
+                                                 Background="Transparent" Foreground="{StaticResource Text}"
+                                                 Padding="16,10" BorderThickness="0"
+                                                 ToolTip="␀ marks a NUL character. Choose Payload for the original bytes."/>
+                                        <TextBlock Style="{StaticResource Hint}" Margin="12,0" Text="{Binding PayloadHint}"/>
+                                    </Grid>
+                                </DockPanel>
+                            </DataTemplate>
+                        </TabControl.Resources>
                         <TabControl.Template>
                             <ControlTemplate TargetType="TabControl">
                                 <DockPanel>
@@ -186,7 +217,7 @@
                                 </DockPanel>
                             </ControlTemplate>
                         </TabControl.Template>
-                        <TabItem Header="_Payload">
+                        <TabItem x:Name="PayloadTab" Header="_Payload" ToolTip="Hex and ASCII by byte offset">
                             <Grid>
                                 <DataGrid x:Name="ByteGrid" ItemsSource="{Binding Bytes}" CanUserSortColumns="False"
                                           AutomationProperties.Name="Payload bytes" RowHeight="29" FontSize="16">
@@ -201,7 +232,13 @@
                                 <TextBlock Style="{StaticResource Hint}" Text="{Binding PayloadHint}"/>
                             </Grid>
                         </TabItem>
-                        <TabItem AutomationProperties.Name="Skipped files">
+                        <TabItem x:Name="AsciiTab" Header="ASCII" Tag="{x:Static core:PayloadEncoding.Ascii}"
+                                 Content="{Binding}" ContentTemplate="{StaticResource TextView}"/>
+                        <TabItem x:Name="Utf8Tab" Header="UTF-8" Tag="{x:Static core:PayloadEncoding.Utf8}"
+                                 Content="{Binding}" ContentTemplate="{StaticResource TextView}"/>
+                        <TabItem x:Name="Utf16Tab" Header="UTF-16LE" Tag="{x:Static core:PayloadEncoding.Utf16Le}"
+                                 Content="{Binding}" ContentTemplate="{StaticResource TextView}"/>
+                        <TabItem x:Name="SkippedTab" AutomationProperties.Name="Skipped files">
                             <TabItem.Header>
                                 <StackPanel Orientation="Horizontal">
                                     <AccessText Text="_Skipped files" VerticalAlignment="Center"/>
@@ -232,12 +269,12 @@
                             </Grid>
                         </TabItem>
                     </TabControl>
-                    <DockPanel HorizontalAlignment="Right" VerticalAlignment="Top" Height="48" Margin="304,0,18,0"
+                    <DockPanel HorizontalAlignment="Right" VerticalAlignment="Top" Height="48" Margin="484,0,18,0"
                                IsHitTestVisible="False" TextElement.FontFamily="Consolas">
                         <DockPanel.Style>
                             <Style TargetType="DockPanel">
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedIndex, ElementName=Details}" Value="1">
+                                    <DataTrigger Binding="{Binding IsSelected, ElementName=SkippedTab}" Value="True">
                                         <Setter Property="Visibility" Value="Collapsed"/>
                                     </DataTrigger>
                                 </Style.Triggers>
