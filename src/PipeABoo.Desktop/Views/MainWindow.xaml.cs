@@ -68,6 +68,36 @@ public partial class MainWindow : Window
         RecordGrid.SelectedItem = ((DataGridRow)sender).Item;
     }
 
+    private void WindowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (model.IsComparing || !model.CanSearch) return;
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && SearchBox.IsKeyboardFocusWithin && model.HasSearch)
+        {
+            SearchBox.Clear();
+            e.Handled = true;
+        }
+    }
+
+    private void ClearSearchClick(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Clear();
+        SearchBox.Focus();
+    }
+
+    private void SearchChanged(object sender, TextChangedEventArgs e)
+    {
+        var box = (TextBox)sender;
+        if (box.Text == model.SearchText || box.GetBindingExpression(TextBox.TextProperty) is not { } binding) return;
+        // Keep WPF's temporary deselection during an ItemsSource swap out of the model.
+        UpdateRows(binding.UpdateSource);
+    }
+
     private void FilterClick(object sender, RoutedEventArgs e) =>
         UpdateRows(() => model.Filter((FilterAction)((FrameworkElement)sender).Tag));
 
@@ -75,11 +105,23 @@ public partial class MainWindow : Window
 
     private void UpdateRows(Action change)
     {
-        // SelectedItems has no two-way binding. Reapply only rows retained by the filter.
+        // Changing the search replaces ItemsSource. Preserve the grid's sort and surviving selections.
+        var sorting = RecordGrid.Items.SortDescriptions.ToArray();
         restoringSelection = true;
         try
         {
             change();
+            if (!RecordGrid.Items.SortDescriptions.SequenceEqual(sorting))
+            {
+                using (RecordGrid.Items.DeferRefresh())
+                {
+                    RecordGrid.Items.SortDescriptions.Clear();
+                    foreach (var sort in sorting) RecordGrid.Items.SortDescriptions.Add(sort);
+                }
+                foreach (var column in RecordGrid.Columns)
+                    column.SortDirection = sorting.Where(s => s.PropertyName == column.SortMemberPath)
+                        .Select(s => (System.ComponentModel.ListSortDirection?)s.Direction).FirstOrDefault();
+            }
             RecordGrid.UnselectAll();
             foreach (var row in model.Selection) RecordGrid.SelectedItems.Add(row);
         }

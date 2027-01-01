@@ -31,7 +31,7 @@ internal static class Program
                 try
                 {
                     await Exercise(window, folder.FullName);
-                    Console.WriteLine("PASS: WPF window, async import, counts, hex, ASCII, filters, comparison, Back and reload.");
+                    Console.WriteLine("PASS: WPF window, async import, counts, hex, ASCII, filters, search, comparison, Back and reload.");
                     app.Shutdown(0);
                 }
                 catch (Exception error)
@@ -59,11 +59,21 @@ internal static class Program
         var grid = (DataGrid)window.FindName("RecordGrid");
         var bytes = (DataGrid)window.FindName("ByteGrid");
         var issues = (DataGrid)window.FindName("IssueGrid");
+        var search = (TextBox)window.FindName("SearchBox");
 
         void Refresh()
         {
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             window.UpdateLayout();
+        }
+
+        void Search(string query)
+        {
+            // Edit the control through its text container so the binding stays attached.
+            search.SelectAll();
+            search.SelectedText = query;
+            Refresh();
+            Check(search.Text == query && model.SearchText == query, "live search binding");
         }
 
         void SelectFirst()
@@ -81,6 +91,7 @@ internal static class Program
         }
 
         Check(window.Icon is not null, "window icon");
+        Check(!search.IsEnabled, "search disabled before loading");
         Check(await model.OpenFolderAsync(folder).WaitAsync(TimeSpan.FromSeconds(15)), "folder published");
         Refresh();
         Check(grid.Items.Count == 2, "two valid rows");
@@ -116,8 +127,35 @@ internal static class Program
         Click("BackButton", pair);
         Check(grid.IsVisible && !pair.IsVisible && grid.SelectedItems.Count == 2 && compare.IsEnabled,
             "Back retains both selections");
+        Search("a");
+        Check(grid.Items.Count == 1 && Cell(grid, 1) == "42" && grid.SelectedItems.Count == 1 &&
+            !compare.IsEnabled, "case-insensitive pipe search drops hidden selection");
+        Click("ClearSearch");
+        Check(search.Text == "" && grid.Items.Count == 2 && grid.SelectedItems.Count == 1 &&
+            !compare.IsEnabled, "clear search does not reselect hidden rows");
+        Search("4");
+        Check(grid.Items.Count == 0 && Text("RecordsHint").Contains("search") && search.IsEnabled &&
+            Text("VisibleCount") == "0 of 2 records" && Text("SkippedBadge") == "1", "partial PID and empty state");
+        Search("43");
+        Check(grid.Items.Count == 1 && Cell(grid, 1) == "43", "exact PID");
+        Click("ClearSearch");
+        SelectFirst();
+        grid.SelectedItems.Add(grid.Items[1]);
+        Refresh();
         Click("OnlyPid");
         Check(!compare.IsEnabled && grid.SelectedItems.Count == 1, "hidden row loses eligibility");
+        Search("b");
+        Check(grid.Items.Count == 0, "search respects PID filter");
+        Click("ClearSearch");
+        Check(grid.Items.Count == 1 && model.CanClear && Cell(grid, 1) == "42", "clear search preserves filter");
+        Search("b");
+        Click("Clear");
+        Check(grid.Items.Count == 1 && Cell(grid, 1) == "43" && search.Text == "b", "clear filters preserves search");
+        Click("ClearSearch");
+        SelectFirst();
+        grid.SelectedItems.Add(grid.Items[1]);
+        Refresh();
+        Click("OnlyPid");
         Click("Clear");
         Check(!compare.IsEnabled && grid.SelectedItems.Count == 1, "clearing filters keeps only surviving selection");
 
@@ -148,6 +186,9 @@ internal static class Program
         grid.UnselectAll();
         grid.Items.SortDescriptions.Add(new SortDescription("SourceFile", ListSortDirection.Descending));
         Refresh();
+        Search("42");
+        Check(grid.Items.Count == 48 && grid.Items.SortDescriptions.Count == 1 &&
+            Cell(grid, 0) == "MAR47.tmp", "search keeps descending sort");
         var scroll = Descendants<ScrollViewer>(grid).First();
         scroll.ScrollToVerticalOffset(10);
         Refresh();
@@ -163,13 +204,14 @@ internal static class Program
         Click("Compare");
         Check(((TextBlock)pair.FindName("Summary")).Text == "Identical payloads", "identical example");
         Click("BackButton", pair);
-        Check(scroll.VerticalOffset == before && grid.Items.SortDescriptions.Count == 1 &&
+        Check(search.Text == "42" && scroll.VerticalOffset == before && grid.Items.SortDescriptions.Count == 1 &&
             grid.SelectedItems.Count == 2 && grid.Items.Count == 48 && model.CanClear, "inspector state after Back");
         Click("Compare");
         string empty = Directory.CreateDirectory(Path.Combine(folder, "empty")).FullName;
         Check(await model.OpenFolderAsync(empty).WaitAsync(TimeSpan.FromSeconds(15)), "empty folder");
         Refresh();
         Check(!pair.IsVisible && !compare.IsEnabled && model.Comparison is null, "reload dismisses old comparison");
+        Check(search.Text == "" && !search.IsEnabled, "replacement folder clears search");
         Check(grid.Items.Count == 0 && issues.Items.Count == 0 && bytes.Items.Count == 0, "no stale rows");
         Check(Text("SkippedBadge") == "0" && Text("SelectedSize") == "", "no stale metadata");
         Check(Text("FolderPath") == empty, "new active folder");

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using PipeABoo.Core.Loading;
 using PipeABoo.Core.Models;
@@ -10,6 +11,8 @@ public enum FilterAction { IncludePid, ExcludePid, IncludePipe, ExcludePipe }
 public sealed class MainViewModel : INotifyPropertyChanged
 {
     private FolderLoad load = new("", [], []);
+    private IReadOnlyList<LoadedRecord> filteredRows = [];
+    private string searchText = "";
     private readonly HashSet<LoadedRecord> visible = new(ReferenceEqualityComparer.Instance);
 
     private readonly Func<string, CancellationToken, Task<FolderLoad>> loadAsync;
@@ -35,7 +38,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     };
 
     public string RecordsHint => Rows.Count > 0 ? ""
-        : CanClear ? "No records match. Choose Clear filters to see all records."
+        : filteredRows.Count > 0 ? "No records match this search. Clear the search to see the previous results."
+        : CanClear ? "No records match. Choose Clear filters to remove the current filters."
         : DirectoryPath.Length == 0 ? (IsLoading ? "Loading recordings…" : "Open a folder to inspect MAR*.tmp recordings.")
         : SkippedCount > 0 ? "No readable records. Check Skipped files for details."
         : "No MAR*.tmp files found in this folder.";
@@ -47,6 +51,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public IReadOnlyList<LoadedRecord> Rows { get; private set; } = [];
     public IReadOnlyList<ImportIssue> Issues => load.Issues;
     public string DirectoryPath => load.Directory;
+    public bool CanSearch => load.Records.Count > 0;
+    public bool HasSearch => searchText.Length > 0;
+    public string SearchText
+    {
+        get => searchText;
+        set
+        {
+            if (searchText == value) return;
+            searchText = value;
+            Changed(nameof(SearchText));
+            Changed(nameof(HasSearch));
+            ApplySearch();
+        }
+    }
+
     public bool CanClear { get; private set; }
     public bool CanFilter => Selected is not null;
     public IReadOnlyList<HexRow> Bytes { get; private set; } = [];
@@ -153,6 +172,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Back();
         Selected = null;
         load = result;
+        searchText = "";
+        Changed(nameof(SearchText));
+        Changed(nameof(HasSearch));
+        Changed(nameof(CanSearch));
         Changed(nameof(DirectoryPath));
         Changed(nameof(Issues));
         Changed(nameof(SkippedCount));
@@ -173,23 +196,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _ => throw new ArgumentOutOfRangeException(nameof(action))
         };
 
-        // Each additional filter narrows the currently visible rows.
-        SetRows(Rows.Where(Keep).ToArray(), filtered: true);
+        // A temporary search must never become part of an include/exclude filter.
+        SetFilters(filteredRows.Where(Keep).ToArray(), filtered: true);
     }
 
-    public void ClearFilters() => SetRows(load.Records, filtered: false);
+    public void ClearFilters() => SetFilters(load.Records, filtered: false);
 
-    private void SetRows(IReadOnlyList<LoadedRecord> rows, bool filtered)
+    private void SetFilters(IReadOnlyList<LoadedRecord> rows, bool filtered)
+    {
+        filteredRows = rows;
+        CanClear = filtered;
+        Changed(nameof(CanClear));
+        ApplySearch();
+    }
+
+    private void ApplySearch()
     {
         var previous = Selection;
-        Rows = rows;
+        string query = searchText.Trim();
+        bool isPid = uint.TryParse(query, NumberStyles.None, CultureInfo.InvariantCulture, out uint pid);
+        Rows = query.Length == 0 ? filteredRows : filteredRows.Where(row =>
+            row.Record.PipeName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            (isPid && row.Record.ProcessId == pid)).ToArray();
+
         visible.Clear();
-        visible.UnionWith(rows);
-        CanClear = filtered;
+        visible.UnionWith(Rows);
         Changed(nameof(Rows));
         Changed(nameof(RecordsHint));
         Changed(nameof(RowSummary));
-        Changed(nameof(CanClear));
         // WPF may clear SelectedItems when its ItemsSource changes.
         SetSelection(previous);
     }

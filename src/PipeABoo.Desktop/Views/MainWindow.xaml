@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:PipeABoo.Desktop.Views"
         xmlns:vm="clr-namespace:PipeABoo.Desktop.ViewModels"
+        PreviewKeyDown="WindowKeyDown"
         Title="pipe-a-boo  •  Named pipe viewer" Width="1140" Height="790"
         MinWidth="810" MinHeight="525" WindowStartupLocation="CenterScreen"
         Icon="/PipeABoo.Desktop;component/Assets/ghost.ico"
@@ -78,10 +79,9 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <DockPanel Margin="18,0,8,0">
-                        <TextBlock Text="Recordings" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold"/>
                         <Button DockPanel.Dock="Right" x:Name="Clear" Content="_Clear filters" Style="{StaticResource Quiet}"
                                 IsEnabled="{Binding CanClear}" Click="ClearClick"/>
-                        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" IsEnabled="{Binding CanFilter}"
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="{Binding CanFilter}"
                                     ToolTip="Filters use the first selected record.">
                             <Button x:Name="OnlyPid" Content="Only this PID" Click="FilterClick" Tag="{x:Static vm:FilterAction.IncludePid}"/>
                             <Button x:Name="ExcludePid" Content="Exclude PID" Click="FilterClick" Tag="{x:Static vm:FilterAction.ExcludePid}"/>
@@ -89,6 +89,46 @@
                                     Tag="{x:Static vm:FilterAction.IncludePipe}"/>
                             <Button x:Name="ExcludePipe" Content="Exclude pipe" Click="FilterClick" Tag="{x:Static vm:FilterAction.ExcludePipe}"/>
                         </StackPanel>
+                        <Border Height="34" CornerRadius="5" BorderThickness="1" Background="{StaticResource CanvasColor}"
+                                IsEnabled="{Binding CanSearch}" Margin="0,0,14,0" Padding="10,0,3,0">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="BorderBrush" Value="#33445E"/>
+                                    <Style.Triggers>
+                                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                            <Setter Property="BorderBrush" Value="{StaticResource Mint}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <DockPanel>
+                                <Path Data="M12 7A5 5 0 1 1 2 7A5 5 0 1 1 12 7M11 11L16 16"
+                                      Stroke="{StaticResource Muted}" StrokeThickness="1.5" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <Button DockPanel.Dock="Right" x:Name="ClearSearch" Style="{StaticResource Quiet}"
+                                        Visibility="{Binding HasSearch, Converter={StaticResource VisibleWhenTrue}}"
+                                        Click="ClearSearchClick" Content="×" FontSize="18" Width="27" Padding="0"
+                                        ToolTip="Clear search (Esc)" AutomationProperties.Name="Clear search"/>
+                                <Grid>
+                                    <TextBox x:Name="SearchBox" Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=Explicit}"
+                                             TextChanged="SearchChanged" VerticalContentAlignment="Center"
+                                             Background="Transparent" Foreground="{StaticResource Text}" CaretBrush="{StaticResource Mint}"
+                                             BorderThickness="0" Padding="0" AutomationProperties.Name="Search pipe name or exact PID"
+                                             ToolTip="Search by pipe name or exact decimal PID (Ctrl+F)"/>
+                                    <TextBlock Text="Pipe name or PID" Foreground="{StaticResource Muted}" Margin="2,0"
+                                               VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasSearch}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
                     </DockPanel>
                     <DataGrid Grid.Row="1" x:Name="RecordGrid" ItemsSource="{Binding Rows}"
                               SelectionMode="Extended" SelectionChanged="RecordsSelected"
@@ -120,7 +160,7 @@
                                                 HeaderStyle="{StaticResource RightHeader}" ElementStyle="{StaticResource RightText}"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <TextBlock Grid.Row="1" Style="{StaticResource Hint}" Text="{Binding RecordsHint}"/>
+                    <TextBlock Grid.Row="1" x:Name="RecordsHint" Style="{StaticResource Hint}" Text="{Binding RecordsHint}"/>
                 </Grid>
             </Border>
 
