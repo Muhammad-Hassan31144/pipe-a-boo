@@ -1,7 +1,7 @@
 name: Windows viewer
 on:
   push:
-    branches: [feature/04-desktop-parity, feature/05-responsive-inspector]
+    branches: [feature/04-desktop-parity, feature/05-responsive-inspector, feature/06-binary-comparer]
   workflow_dispatch:
 
 permissions:
