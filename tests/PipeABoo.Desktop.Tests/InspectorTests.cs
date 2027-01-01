@@ -100,14 +100,15 @@ public class InspectorTests
     }
 
     [Fact]
-    public void FailedOpenKeepsTheCurrentViewAndSelection()
+    public async Task FailedOpenKeepsTheCurrentViewAndSelection()
     {
         var vm = new MainViewModel();
         vm.Replace(Load(A, C));
         vm.Selected = A;
         vm.Filter(FilterAction.IncludePid);
         string missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        Assert.Throws<DirectoryNotFoundException>(() => vm.OpenFolder(missing));
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => vm.OpenFolderAsync(missing));
+        Assert.False(vm.IsLoading);
         Assert.Same(A, vm.Selected);
         Assert.Same(A, Assert.Single(vm.Rows));
         Assert.True(vm.CanClear);

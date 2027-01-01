@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using PipeABoo.Core.Loading;
 using PipeABoo.Core.Models;
 
@@ -10,6 +11,37 @@ public sealed class MainViewModel : INotifyPropertyChanged
 {
     private FolderLoad load = new("", [], []);
     private LoadedRecord? selected;
+
+    private readonly Func<string, CancellationToken, Task<FolderLoad>> loadAsync;
+    private CancellationTokenSource? active;
+
+    public MainViewModel() : this((path, token) =>
+        Task.Run(() => FolderLoader.Load(path, token), token)) { }
+
+    internal MainViewModel(Func<string, CancellationToken, Task<FolderLoad>> loadAsync) =>
+        this.loadAsync = loadAsync;
+
+    public string PendingFolder { get; private set; } = "";
+    public bool IsLoading => active is not null;
+    public string FolderLabel => DirectoryPath.Length == 0 ? "No folder open" : DirectoryPath;
+    public int SkippedCount => Issues.Count;
+    public string RowSummary => $"{Rows.Count} of {load.Records.Count} " +
+        (load.Records.Count == 1 ? "record" : "records");
+    public string PayloadSizeText => Selected?.Record.PayloadSize switch
+    {
+        null => "",
+        1 => "1 byte",
+        int count => $"{count} bytes"
+    };
+
+    public string RecordsHint => Rows.Count > 0 ? ""
+        : CanClear ? "No records match. Choose Clear filters to see all records."
+        : DirectoryPath.Length == 0 ? (IsLoading ? "Loading recordings…" : "Open a folder to inspect MAR*.tmp recordings.")
+        : SkippedCount > 0 ? "No readable records. Check Skipped files for details."
+        : "No MAR*.tmp files found in this folder.";
+
+    public string PayloadHint => Selected is null ? "Select a record to inspect its payload."
+        : Bytes.Count == 0 ? "This record has an empty payload." : "";
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<LoadedRecord> Rows { get; private set; } = [];
@@ -30,11 +62,56 @@ public sealed class MainViewModel : INotifyPropertyChanged
             Changed(nameof(Selected));
             Changed(nameof(CanFilter));
             Changed(nameof(Bytes));
+            Changed(nameof(PayloadHint));
+            Changed(nameof(PayloadSizeText));
         }
     }
 
-    // A failed folder open never replaces the last successful result.
-    public void OpenFolder(string path) => Replace(FolderLoader.Load(path));
+    // Called on the UI thread. Only the folder read runs on a worker.
+    public async Task<bool> OpenFolderAsync(string path)
+    {
+        using var request = new CancellationTokenSource();
+        var previous = active;
+        SetPending(request, path);
+        previous?.Cancel();
+
+        try
+        {
+            var result = await loadAsync(path, request.Token);
+            // Reading a single file can outlive cancellation. Only the latest request may publish.
+            if (active != request) return false;
+            Replace(result);
+            return true;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (Exception error) when (active != request && (error is IOException or UnauthorizedAccessException))
+        {
+            return false;
+        }
+        finally
+        {
+            if (active == request) SetPending(null, "");
+        }
+    }
+
+    public void CancelLoad()
+    {
+        if (active is not { } request) return;
+        SetPending(null, "");
+        request.Cancel();
+    }
+
+    private void SetPending(CancellationTokenSource? request, string path)
+    {
+        active = request;
+        PendingFolder = path;
+        Changed(nameof(PendingFolder));
+        Changed(nameof(IsLoading));
+        Changed(nameof(RecordsHint));
+    }
 
     public void Replace(FolderLoad result)
     {
@@ -42,6 +119,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         load = result;
         Changed(nameof(DirectoryPath));
         Changed(nameof(Issues));
+        Changed(nameof(SkippedCount));
+        Changed(nameof(FolderLabel));
         ClearFilters();
     }
 
@@ -70,6 +149,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Rows = rows;
         CanClear = filtered;
         Changed(nameof(Rows));
+        Changed(nameof(RecordsHint));
+        Changed(nameof(RowSummary));
         Changed(nameof(CanClear));
         // WPF may reset selection as ItemsSource changes. Restore only a visible row.
         Selected = previous is not null && rows.Contains(previous) ? previous : null;

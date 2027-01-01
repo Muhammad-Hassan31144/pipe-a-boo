@@ -24,18 +24,21 @@ internal static class Program
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var window = new MainWindow { ShowInTaskbar = false };
-            try
+            window.Loaded += async (_, _) =>
             {
-                window.Show();
-                Exercise(window, folder.FullName);
-            }
-            finally
-            {
-                window.Close();
-                app.Shutdown();
-            }
-            Console.WriteLine("PASS: WPF window, rows, hex, ASCII, filters and skipped files.");
-            return 0;
+                try
+                {
+                    await Exercise(window, folder.FullName);
+                    Console.WriteLine("PASS: WPF window, async import, counts, hex, ASCII, filters and reload.");
+                    app.Shutdown(0);
+                }
+                catch (Exception error)
+                {
+                    Console.Error.WriteLine(error);
+                    app.Shutdown(1);
+                }
+            };
+            return app.Run(window);
         }
         catch (Exception error)
         {
@@ -48,7 +51,7 @@ internal static class Program
         }
     }
 
-    private static void Exercise(MainWindow window, string folder)
+    private static async Task Exercise(MainWindow window, string folder)
     {
         var model = (MainViewModel)window.DataContext;
         var grid = (DataGrid)window.FindName("RecordGrid");
@@ -75,10 +78,15 @@ internal static class Program
             Refresh();
         }
 
-        model.OpenFolder(folder);
+        Check(window.Icon is not null, "window icon");
+        Check(await model.OpenFolderAsync(folder).WaitAsync(TimeSpan.FromSeconds(15)), "folder published");
         Refresh();
         Check(grid.Items.Count == 2, "two valid rows");
+        string Text(string name) => ((TextBlock)window.FindName(name)).Text;
+        Check(Text("FolderPath") == folder, "active folder");
+        Check(Text("SkippedBadge") == "1" && Text("VisibleCount") == "2 of 2 records", "counts");
         SelectFirst();
+        Check(Text("SelectedSize") == "4 bytes", "selected byte count");
         Check(bytes.Items.Count == 1, "one displayed payload row");
         Check(Cell(grid, 1) == "42" && Cell(grid, 4) == "4", "PID and payload length");
         Check(Cell(bytes, 0) == "00000000" && Cell(bytes, 1) == "48 00 69 00"
@@ -90,6 +98,7 @@ internal static class Program
             Click(action);
             bool excluded = action.StartsWith("Exclude", StringComparison.Ordinal);
             Check(grid.Items.Count == 1 && Cell(grid, 1) == (excluded ? "43" : "42"), action);
+            Check(Text("VisibleCount") == "1 of 2 records", "filtered count");
             if (excluded) Check(bytes.Items.Count == 0, "hidden records clear the payload");
             Click("Clear");
             Check(grid.Items.Count == 2, "clear filters");
@@ -98,6 +107,12 @@ internal static class Program
         ((TabControl)window.FindName("Details")).SelectedIndex = 1;
         Refresh();
         Check(issues.Items.Count == 1 && Cell(issues, 0) == "MAR3.tmp", "skipped file");
+        string empty = Directory.CreateDirectory(Path.Combine(folder, "empty")).FullName;
+        Check(await model.OpenFolderAsync(empty).WaitAsync(TimeSpan.FromSeconds(15)), "empty folder");
+        Refresh();
+        Check(grid.Items.Count == 0 && issues.Items.Count == 0 && bytes.Items.Count == 0, "no stale rows");
+        Check(Text("SkippedBadge") == "0" && Text("SelectedSize") == "", "no stale metadata");
+        Check(Text("FolderPath") == empty, "new active folder");
     }
 
     private static string? Cell(DataGrid grid, int column) =>

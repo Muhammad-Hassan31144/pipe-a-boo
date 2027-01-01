@@ -1,7 +1,7 @@
-name: F04 Windows viewer
+name: Windows viewer
 on:
   push:
-    branches: [feature/04-desktop-parity]
+    branches: [feature/04-desktop-parity, feature/05-responsive-inspector]
   workflow_dispatch:
 
 permissions:

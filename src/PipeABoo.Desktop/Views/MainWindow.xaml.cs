@@ -17,19 +17,28 @@ public partial class MainWindow : Window
         DataContext = model;
     }
 
-    private void OpenFolderClick(object sender, RoutedEventArgs e)
+    private async void OpenFolderClick(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "Choose a folder of MAR*.tmp recordings" };
         if (dialog.ShowDialog(this) != true) return;
 
         try
         {
-            model.OpenFolder(dialog.FolderName);
+            if (await model.OpenFolderAsync(dialog.FolderName))
+                Details.SelectedIndex = model.Rows.Count == 0 && model.SkippedCount > 0 ? 1 : 0;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             MessageBox.Show(this, error.Message, "Cannot open folder", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private void CancelClick(object sender, RoutedEventArgs e) => model.CancelLoad();
+
+    protected override void OnClosed(EventArgs e)
+    {
+        model.CancelLoad();
+        base.OnClosed(e);
     }
 
     private void SelectForMenu(object sender, MouseButtonEventArgs e) =>
