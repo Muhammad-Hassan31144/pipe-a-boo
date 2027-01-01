@@ -1,7 +1,7 @@
 name: Windows viewer
 on:
   push:
-    branches: [feature/04-desktop-parity, feature/05-responsive-inspector, feature/06-binary-comparer, feature/07-side-by-side, feature/08-search, feature/09-text-views]
+    branches: [feature/04-desktop-parity, feature/05-responsive-inspector, feature/06-binary-comparer, feature/07-side-by-side, feature/08-search, feature/09-text-views, feature/10-difference-navigation]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
         run: dotnet build src/PipeABoo.Desktop/PipeABoo.Desktop.csproj -c Release -warnaserror
       - name: Test Core, including payload decoding
         run: dotnet test tests/PipeABoo.Core.Tests/PipeABoo.Core.Tests.csproj -c Release
-      - name: Test inspector view model
+      - name: Test inspector and comparison navigation
         run: dotnet test tests/PipeABoo.Desktop.Tests/PipeABoo.Desktop.Tests.csproj -c Release
       - name: Build the native Windows check
         run: dotnet build tests/PipeABoo.WindowsSmoke/PipeABoo.WindowsSmoke.csproj -c Release -warnaserror

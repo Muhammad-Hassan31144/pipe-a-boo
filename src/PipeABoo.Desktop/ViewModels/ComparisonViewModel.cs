@@ -1,10 +1,24 @@
+using System.ComponentModel;
 using PipeABoo.Core.Analysis;
 using PipeABoo.Core.Models;
 
 namespace PipeABoo.Desktop.ViewModels;
 
-public sealed class ComparisonViewModel
+public sealed class ComparisonViewModel : INotifyPropertyChanged
 {
+    // Walk the existing ranges without expanding long runs into individual offsets.
+    private int rangeIndex;
+    private int indexInRange;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public int DifferenceNumber { get; private set; }
+    public int? CurrentOffset => Result.IsIdentical ? null : Result.Ranges[rangeIndex].Offset + indexInRange;
+    public int? CurrentRowIndex => CurrentOffset / ComparisonRow.Width;
+    public bool CanPrevious => DifferenceNumber > 1;
+    public bool CanNext => DifferenceNumber < Result.TotalDifferences;
+    public string NavigationLabel => CurrentOffset is int offset
+        ? $"{DifferenceNumber} of {Result.TotalDifferences}  ·  0x{offset:X8}" : "";
+
     public LoadedRecord Left { get; }
     public LoadedRecord Right { get; }
     public DiffResult Result { get; }
@@ -22,6 +36,7 @@ public sealed class ComparisonViewModel
         Left = left;
         Right = right;
         Result = BinaryComparer.Compare(left.Record.Payload, right.Record.Payload);
+        DifferenceNumber = Result.IsIdentical ? 0 : 1;
 
         // Index the F06 ranges once. Only format cells that the virtualized view requests.
         int length = Math.Max(left.Record.PayloadSize, right.Record.PayloadSize);
@@ -37,9 +52,46 @@ public sealed class ComparisonViewModel
         }
         Rows = rows;
     }
+
+    public void NextDifference()
+    {
+        if (!CanNext) return;
+        indexInRange++;
+        if (indexInRange == Result.Ranges[rangeIndex].Length)
+        {
+            rangeIndex++;
+            indexInRange = 0;
+        }
+        DifferenceNumber++;
+        NotifyPosition();
+    }
+
+    public void PreviousDifference()
+    {
+        if (!CanPrevious) return;
+        if (indexInRange == 0)
+        {
+            rangeIndex--;
+            indexInRange = Result.Ranges[rangeIndex].Length;
+        }
+        indexInRange--;
+        DifferenceNumber--;
+        NotifyPosition();
+    }
+
+    private void NotifyPosition()
+    {
+        void Changed(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        Changed(nameof(CurrentOffset));
+        Changed(nameof(CurrentRowIndex));
+        Changed(nameof(DifferenceNumber));
+        Changed(nameof(NavigationLabel));
+        Changed(nameof(CanPrevious));
+        Changed(nameof(CanNext));
+    }
 }
 
-public sealed record ComparisonCell(string Hex, DifferenceKind? Kind, bool IsMissing, string Description);
+public sealed record ComparisonCell(int Offset, string Hex, DifferenceKind? Kind, bool IsMissing, string Description);
 public sealed record ComparisonSide(ComparisonCell[] Cells, string Ascii);
 
 public readonly struct ComparisonRow(ComparisonViewModel pair, int start, int firstRange)
@@ -72,7 +124,7 @@ public readonly struct ComparisonRow(ComparisonViewModel pair, int start, int fi
                 DifferenceKind.OnlyRight => "only in B",
                 _ => "equal"
             };
-            cells[i] = new ComparisonCell(hex, kind, missing,
+            cells[i] = new ComparisonCell(offset, hex, kind, missing,
                 $"0x{offset:X8}  ·  {(missing ? "missing" : hex)}  ·  {label}");
         }
         return new ComparisonSide(cells, new string(ascii));
